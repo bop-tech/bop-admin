@@ -1,36 +1,22 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# bop-admin
 
-## Getting Started
-
-First, run the development server:
+Internal console for the BoP team (`admin.bop.global`): a pre-sign-up dashboard, a searchable sign-up list with CSV export, and editor management. Next.js (App Router, Cache Components), Firebase Admin, Tailwind.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm run dev     # http://localhost:3001
+npm run build && npm start
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Access
+- **Sign in with Google**, `@bop.global` accounts only. This is checked on the server (`src/app/actions/auth.ts`), which then sets an httpOnly session cookie that lasts 5 days.
+- **Viewer:** anyone at `@bop.global`. **Editor:** listed in the Firestore collection `adminUsers` (document ID = email, `role: "editor"`). Editors can edit and delete sign-ups and manage editors on the Team page.
+- Every page, server action and route checks access through `src/lib/dal.ts`. Firestore security rules deny all browser access; only the server (Admin SDK) reads data.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Setup
+1. `.env.local`: same values as bop-web (see `.env.example`), including `FIREBASE_DATABASE_ID=default`.
+2. Firebase console → Authentication → **Google** sign-in enabled, and **Settings → Authorized domains** includes `admin.bop.global`.
+3. Vercel: set the same four environment variables, then add the domain `admin.bop.global`. In Cloudflare, add the CNAME record Vercel shows, as **DNS only** (grey cloud).
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Notes
+- `src/lib/presignup-options.ts` mirrors bop-web's `src/lib/presignup.ts`. Keep them in sync if the form's choices change.
+- Days on the dashboard are counted in Seoul time (`Asia/Seoul`).
