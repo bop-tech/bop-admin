@@ -17,6 +17,11 @@ export type Signup = {
   city: string;
   source: string;
   locale: string;
+  /** Opted in to BoP news/event emails. null = signed up before the consent checkboxes existed (2026-11-30). */
+  marketingConsent: boolean | null;
+  marketingConsentAt: string | null;
+  privacyConsentAt: string | null;
+  privacyPolicyVersion: string;
   createdAt: string | null;
   updatedAt: string | null;
 };
@@ -40,6 +45,10 @@ export async function listSignups(): Promise<Signup[]> {
       city: str(d.city),
       source: str(d.source),
       locale: str(d.locale) || "en",
+      marketingConsent: typeof d.marketingConsent?.agreed === "boolean" ? d.marketingConsent.agreed : null,
+      marketingConsentAt: iso(d.marketingConsent?.at),
+      privacyConsentAt: iso(d.privacyConsent?.at),
+      privacyPolicyVersion: str(d.privacyConsent?.policyVersion),
       createdAt: iso(d.createdAt),
       updatedAt: iso(d.updatedAt),
     };

@@ -20,6 +20,7 @@ export default function SignupsTable({ rows, canEdit }: { rows: Signup[]; canEdi
   const [query, setQuery] = useState("");
   const [mode, setMode] = useState("");
   const [area, setArea] = useState("");
+  const [news, setNews] = useState("");
   const [shown, setShown] = useState(PAGE);
   const [editing, setEditing] = useState<Signup | null>(null);
 
@@ -29,9 +30,10 @@ export default function SignupsTable({ rows, canEdit }: { rows: Signup[]; canEdi
       (r) =>
         (!q || r.firstName.toLowerCase().includes(q) || r.email.includes(q)) &&
         (!mode || r.mode === mode) &&
-        (!area || r.area === area),
+        (!area || r.area === area) &&
+        (!news || (news === "yes" ? r.marketingConsent === true : r.marketingConsent !== true)),
     );
-  }, [rows, query, mode, area]);
+  }, [rows, query, mode, area, news]);
 
   const select = "h-10 rounded-full border border-line bg-white px-4 text-sm";
 
@@ -64,6 +66,11 @@ export default function SignupsTable({ rows, canEdit }: { rows: Signup[]; canEdi
             <option key={a}>{a}</option>
           ))}
         </select>
+        <select aria-label="Filter by news email consent" className={select} value={news} onChange={(e) => setNews(e.target.value)}>
+          <option value="">News emails: all</option>
+          <option value="yes">Opted in to news</option>
+          <option value="no">Not opted in</option>
+        </select>
         <a href="/api/signups-csv" className="ml-auto rounded-full border border-ink px-4 py-2 text-sm font-bold hover:bg-ink hover:text-white">
           Download CSV
         </a>
@@ -76,7 +83,7 @@ export default function SignupsTable({ rows, canEdit }: { rows: Signup[]; canEdi
       </p>
 
       <div className="overflow-x-auto rounded-2xl bg-white">
-        <table className="w-full min-w-[760px] text-left text-sm">
+        <table className="w-full min-w-[860px] text-left text-sm">
           <thead className="border-b border-line text-xs uppercase tracking-wide text-muted">
             <tr>
               <th className="px-4 py-3 font-semibold">Signed up (Seoul)</th>
@@ -85,6 +92,7 @@ export default function SignupsTable({ rows, canEdit }: { rows: Signup[]; canEdi
               <th className="px-4 py-3 font-semibold">Mode</th>
               <th className="px-4 py-3 font-semibold">Interests</th>
               <th className="px-4 py-3 font-semibold">Area</th>
+              <th className="px-4 py-3 font-semibold" title="Opted in to BoP news and event emails">News emails</th>
               {canEdit && <th className="px-4 py-3" />}
             </tr>
           </thead>
@@ -106,6 +114,9 @@ export default function SignupsTable({ rows, canEdit }: { rows: Signup[]; canEdi
                 </td>
                 <td className="px-4 py-3 text-muted">{r.interests.join(", ")}</td>
                 <td className="px-4 py-3 text-muted">{r.area}</td>
+                <td className="whitespace-nowrap px-4 py-3" title={r.marketingConsent === null ? "Signed up before the consent checkboxes (30 Nov 2026)" : undefined}>
+                  {r.marketingConsent === null ? <span className="text-muted">Unknown</span> : r.marketingConsent ? "Yes" : <span className="text-muted">No</span>}
+                </td>
                 {canEdit && (
                   <td className="px-4 py-3 text-right">
                     <button
@@ -124,7 +135,7 @@ export default function SignupsTable({ rows, canEdit }: { rows: Signup[]; canEdi
             ))}
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={canEdit ? 7 : 6} className="px-4 py-12 text-center text-muted">
+                <td colSpan={canEdit ? 8 : 7} className="px-4 py-12 text-center text-muted">
                   {rows.length ? "No sign-ups match these filters." : "No sign-ups yet."}
                 </td>
               </tr>
