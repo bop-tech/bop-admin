@@ -2,6 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { sendCampaign, sendTestEmail, type SendResult } from "@/app/actions/emails";
+import EmailPreview from "@/components/EmailPreview";
 import { CAMPAIGN_TYPES, HEADLINE_MAX, SUBJECT_MAX, finalSubject, renderEmail, validImageUrl, type CampaignType } from "@/lib/email-template";
 
 type Props = { counts: Record<CampaignType, number>; myEmail: string; sendingOpen: boolean };
@@ -203,7 +204,7 @@ export default function EmailComposer({ counts, myEmail, sendingOpen }: Props) {
         <p className="px-2 pb-2 pt-1 text-xs font-semibold uppercase tracking-wide text-muted">
           Preview · {preview.subject}
         </p>
-        <iframe title="Email preview" srcDoc={preview.html} sandbox="" className="h-[620px] w-full rounded-xl border border-line" />
+        <EmailPreview html={preview.html} className="h-[620px] w-full rounded-xl border border-line" />
       </div>
     </section>
   );
