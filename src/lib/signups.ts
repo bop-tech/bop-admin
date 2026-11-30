@@ -22,6 +22,10 @@ export type Signup = {
   marketingConsentAt: string | null;
   privacyConsentAt: string | null;
   privacyPolicyVersion: string;
+  /** Agreed to the privacy notice (new form) or the older combined "launch emails" checkbox. */
+  launchEmailAllowed: boolean;
+  /** Clicked an unsubscribe link: no BoP emails of any kind. */
+  unsubscribedAt: string | null;
   createdAt: string | null;
   updatedAt: string | null;
 };
@@ -49,6 +53,8 @@ export async function listSignups(): Promise<Signup[]> {
       marketingConsentAt: iso(d.marketingConsent?.at),
       privacyConsentAt: iso(d.privacyConsent?.at),
       privacyPolicyVersion: str(d.privacyConsent?.policyVersion),
+      launchEmailAllowed: d.privacyConsent?.agreed === true || d.launchEmailsConsent === true,
+      unsubscribedAt: iso(d.unsubscribedAt),
       createdAt: iso(d.createdAt),
       updatedAt: iso(d.updatedAt),
     };

@@ -115,7 +115,7 @@ export default function SignupsTable({ rows, canEdit }: { rows: Signup[]; canEdi
                 <td className="px-4 py-3 text-muted">{r.interests.join(", ")}</td>
                 <td className="px-4 py-3 text-muted">{r.area}</td>
                 <td className="whitespace-nowrap px-4 py-3" title={r.marketingConsent === null ? "Signed up before the consent checkboxes (30 Nov 2026)" : undefined}>
-                  {r.marketingConsent === null ? <span className="text-muted">Unknown</span> : r.marketingConsent ? "Yes" : <span className="text-muted">No</span>}
+                  {r.unsubscribedAt ? <span className="text-[#a8233f]">Unsubscribed</span> : r.marketingConsent === null ? <span className="text-muted">Unknown</span> : r.marketingConsent ? "Yes" : <span className="text-muted">No</span>}
                 </td>
                 {canEdit && (
                   <td className="px-4 py-3 text-right">

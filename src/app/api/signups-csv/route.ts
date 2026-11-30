@@ -11,7 +11,7 @@ export async function GET() {
   const fmt = new Intl.DateTimeFormat("sv-SE", { timeZone: TIME_ZONE, dateStyle: "short", timeStyle: "short" });
   const header = [
     "Signed up (Seoul)", "First name", "Email", "Mode", "Interests", "Area", "City", "Source", "Language",
-    "News emails (consent)", "News consent at (Seoul)", "Privacy consent at (Seoul)", "Privacy policy version", "Last updated (Seoul)",
+    "News emails (consent)", "News consent at (Seoul)", "Privacy consent at (Seoul)", "Privacy policy version", "Unsubscribed at (Seoul)", "Last updated (Seoul)",
   ];
   const lines = rows.map((r) =>
     [
@@ -28,6 +28,7 @@ export async function GET() {
       r.marketingConsentAt ? fmt.format(new Date(r.marketingConsentAt)) : "",
       r.privacyConsentAt ? fmt.format(new Date(r.privacyConsentAt)) : "",
       r.privacyPolicyVersion,
+      r.unsubscribedAt ? fmt.format(new Date(r.unsubscribedAt)) : "",
       r.updatedAt ? fmt.format(new Date(r.updatedAt)) : "",
     ]
       .map(cell)
