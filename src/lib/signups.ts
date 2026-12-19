@@ -13,7 +13,16 @@ export type Signup = {
   firstName: string;
   mode: string;
   interests: string[];
+  /** Free-text "Other" interests typed under Business / Pleasure ("" if none). */
+  otherBusiness: string;
+  otherPleasure: string;
+  /** "Where in Seoul will you mostly meet?" — asked until 6 Dec 2026 only ("" for newer sign-ups). */
   area: string;
+  /** ISO country code ("KR"); "" for sign-ups before 6 Dec 2026. Same for the three below. */
+  nationality: string;
+  based: string;
+  sex: string;
+  ageRange: string;
   city: string;
   source: string;
   locale: string;
@@ -45,7 +54,14 @@ export async function listSignups(): Promise<Signup[]> {
       firstName: str(d.firstName),
       mode: str(d.mode),
       interests: Array.isArray(d.interests) ? d.interests.filter((v): v is string => typeof v === "string") : [],
+      // interestOther (one box for both groups) existed on 1–2 Dec 2026 only; shown under the person's mode.
+      otherBusiness: str(d.interestOtherBusiness) || (d.mode === "business" ? str(d.interestOther) : ""),
+      otherPleasure: str(d.interestOtherPleasure) || (d.mode !== "business" ? str(d.interestOther) : ""),
       area: str(d.area),
+      nationality: str(d.nationality),
+      based: str(d.based),
+      sex: str(d.sex),
+      ageRange: str(d.ageRange),
       city: str(d.city),
       source: str(d.source),
       locale: str(d.locale) || "en",

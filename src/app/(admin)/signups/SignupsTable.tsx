@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState, useTransition } from "react";
 import type { Signup } from "@/lib/signups";
 import { deleteSignup, updateSignup } from "@/app/actions/signups";
-import { AREAS, INTERESTS, MAX_NAME_LENGTH, MAX_PICKS, MODES, groupsFor, modeLabel, type Mode } from "@/lib/presignup-options";
+import { AGE_RANGES, COUNTRY_OPTIONS, INTERESTS, LEGACY_INTERESTS, MAX_BASED_LENGTH, MAX_NAME_LENGTH, MAX_OTHER_LENGTH, MODES, SEXES, countryName, groupsFor, modeLabel, type Mode } from "@/lib/presignup-options";
 
 const PAGE = 100;
 const fmt = new Intl.DateTimeFormat("en-GB", {
@@ -19,8 +19,17 @@ const MODE_DOT: Record<string, string> = { business: "bg-business", pleasure: "b
 export default function SignupsTable({ rows, canEdit }: { rows: Signup[]; canEdit: boolean }) {
   const [query, setQuery] = useState("");
   const [mode, setMode] = useState("");
-  const [area, setArea] = useState("");
   const [news, setNews] = useState("");
+  const [nationality, setNationality] = useState("");
+  const [sex, setSex] = useState("");
+  const [age, setAge] = useState("");
+
+  // Nationalities that actually appear, for the filter.
+  const nationalities = useMemo(
+    () => [...new Set(rows.map((r) => r.nationality).filter(Boolean))].map((code) => ({ code, name: countryName(code) })).sort((a, b) => a.name.localeCompare(b.name)),
+    [rows],
+  );
+  const matches = (value: string, filter: string) => !filter || (filter === "none" ? !value : value === filter);
   const [shown, setShown] = useState(PAGE);
   const [editing, setEditing] = useState<Signup | null>(null);
 
@@ -28,12 +37,14 @@ export default function SignupsTable({ rows, canEdit }: { rows: Signup[]; canEdi
     const q = query.trim().toLowerCase();
     return rows.filter(
       (r) =>
-        (!q || r.firstName.toLowerCase().includes(q) || r.email.includes(q)) &&
+        (!q || r.firstName.toLowerCase().includes(q) || r.email.includes(q) || r.otherBusiness.toLowerCase().includes(q) || r.otherPleasure.toLowerCase().includes(q) || r.based.toLowerCase().includes(q) || countryName(r.nationality).toLowerCase().includes(q)) &&
         (!mode || r.mode === mode) &&
-        (!area || r.area === area) &&
+        matches(r.nationality, nationality) &&
+        matches(r.sex, sex) &&
+        matches(r.ageRange, age) &&
         (!news || (news === "yes" ? r.marketingConsent === true : r.marketingConsent !== true)),
     );
-  }, [rows, query, mode, area, news]);
+  }, [rows, query, mode, nationality, sex, age, news]);
 
   const select = "h-10 rounded-full border border-line bg-white px-4 text-sm";
 
@@ -48,7 +59,7 @@ export default function SignupsTable({ rows, canEdit }: { rows: Signup[]; canEdi
             setQuery(e.target.value);
             setShown(PAGE);
           }}
-          placeholder="Search name or email"
+          placeholder="Search name, email, Other, nationality or based"
           aria-label="Search name or email"
           className="h-10 min-w-0 flex-1 rounded-full border border-line bg-white px-4 text-sm sm:max-w-xs"
         />
@@ -60,11 +71,28 @@ export default function SignupsTable({ rows, canEdit }: { rows: Signup[]; canEdi
             </option>
           ))}
         </select>
-        <select aria-label="Filter by area" className={select} value={area} onChange={(e) => setArea(e.target.value)}>
-          <option value="">All areas</option>
-          {AREAS.map((a) => (
-            <option key={a}>{a}</option>
+        <select aria-label="Filter by nationality" className={select} value={nationality} onChange={(e) => setNationality(e.target.value)}>
+          <option value="">All nationalities</option>
+          {nationalities.map((c) => (
+            <option key={c.code} value={c.code}>
+              {c.name}
+            </option>
           ))}
+          <option value="none">Not given</option>
+        </select>
+        <select aria-label="Filter by sex" className={select} value={sex} onChange={(e) => setSex(e.target.value)}>
+          <option value="">All sexes</option>
+          {SEXES.map((v) => (
+            <option key={v}>{v}</option>
+          ))}
+          <option value="none">Not given</option>
+        </select>
+        <select aria-label="Filter by age range" className={select} value={age} onChange={(e) => setAge(e.target.value)}>
+          <option value="">All ages</option>
+          {AGE_RANGES.map((v) => (
+            <option key={v}>{v}</option>
+          ))}
+          <option value="none">Not given</option>
         </select>
         <select aria-label="Filter by news email consent" className={select} value={news} onChange={(e) => setNews(e.target.value)}>
           <option value="">News emails: all</option>
@@ -91,7 +119,7 @@ export default function SignupsTable({ rows, canEdit }: { rows: Signup[]; canEdi
               <th className="px-4 py-3 font-semibold">Email</th>
               <th className="px-4 py-3 font-semibold">Mode</th>
               <th className="px-4 py-3 font-semibold">Interests</th>
-              <th className="px-4 py-3 font-semibold">Area</th>
+              <th className="px-4 py-3 font-semibold">About</th>
               <th className="px-4 py-3 font-semibold" title="Opted in to BoP news and event emails">News emails</th>
               {canEdit && <th className="px-4 py-3" />}
             </tr>
@@ -112,8 +140,25 @@ export default function SignupsTable({ rows, canEdit }: { rows: Signup[]; canEdi
                     {modeLabel(r.mode)}
                   </span>
                 </td>
-                <td className="px-4 py-3 text-muted">{r.interests.join(", ")}</td>
-                <td className="px-4 py-3 text-muted">{r.area}</td>
+                <td className="px-4 py-3 text-muted">
+                  {r.interests.join(", ")}
+                  {[
+                    ["Business", r.otherBusiness],
+                    ["Pleasure", r.otherPleasure],
+                  ].map(([g, v]) =>
+                    v ? (
+                      <span key={g} className="block text-ink" title={`Typed under “Other” (${g})`}>
+                        Other ({g}): {v}
+                      </span>
+                    ) : null,
+                  )}
+                </td>
+                <td className="px-4 py-3">
+                  {r.nationality && <span className="block">{countryName(r.nationality)}</span>}
+                  {r.based && <span className="block" title="Where are you mostly based?">Based: {r.based}</span>}
+                  {(r.sex || r.ageRange) && <span className="block">{[r.sex, r.ageRange].filter(Boolean).join(" · ")}</span>}
+                  {r.area && <span className="block text-muted" title="“Where in Seoul will you mostly meet?” (asked until 6 Dec 2026)">Area (old form): {r.area}</span>}
+                </td>
                 <td className="whitespace-nowrap px-4 py-3" title={r.marketingConsent === null ? "Signed up before the consent checkboxes (30 Nov 2026)" : undefined}>
                   {r.unsubscribedAt ? <span className="text-[#a8233f]">Unsubscribed</span> : r.marketingConsent === null ? <span className="text-muted">Unknown</span> : r.marketingConsent ? "Yes" : <span className="text-muted">No</span>}
                 </td>
@@ -162,12 +207,19 @@ function EditDialog({ row, onClose }: { row: Signup; onClose: () => void }) {
   const [firstName, setFirstName] = useState(row.firstName);
   const [mode, setMode] = useState<Mode>((MODES.some((m) => m.value === row.mode) ? row.mode : "both") as Mode);
   const [interests, setInterests] = useState<string[]>(row.interests);
-  const [area, setArea] = useState(row.area);
+  const [otherBusiness, setOtherBusiness] = useState(row.otherBusiness);
+  const [otherPleasure, setOtherPleasure] = useState(row.otherPleasure);
+  const [nationality, setNationality] = useState(row.nationality);
+  const [based, setBased] = useState(row.based);
+  const [sex, setSex] = useState(row.sex);
+  const [ageRange, setAgeRange] = useState(row.ageRange);
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
 
   const available = groupsFor(mode).flatMap((g) => INTERESTS[g]);
-  const picked = interests.filter((v) => available.includes(v));
+  // Older sign-ups can hold options from the previous list: keep them until someone unticks them.
+  const legacy = interests.filter((v) => !available.includes(v) && LEGACY_INTERESTS.includes(v));
+  const picked = interests.filter((v) => available.includes(v) || legacy.includes(v));
 
   function run(action: () => Promise<{ ok: boolean; error?: string }>) {
     setError("");
@@ -192,7 +244,7 @@ function EditDialog({ row, onClose }: { row: Signup; onClose: () => void }) {
         className="space-y-5 p-6 sm:p-8"
         onSubmit={(e) => {
           e.preventDefault();
-          run(() => updateSignup(row.id, { firstName, mode, interests: picked, area }));
+          run(() => updateSignup(row.id, { firstName, mode, interests: picked, otherBusiness, otherPleasure, nationality, based, sex, ageRange }));
         }}
       >
         <div>
@@ -201,7 +253,7 @@ function EditDialog({ row, onClose }: { row: Signup; onClose: () => void }) {
         </div>
 
         <label className="block text-sm font-semibold">
-          First name
+          Name
           <input
             value={firstName}
             maxLength={MAX_NAME_LENGTH}
@@ -225,39 +277,85 @@ function EditDialog({ row, onClose }: { row: Signup; onClose: () => void }) {
 
         <fieldset>
           <legend className="text-sm font-semibold">
-            Interests <span className="font-normal text-muted">({picked.length} of {MAX_PICKS})</span>
+            Interests <span className="font-normal text-muted">({picked.length} picked)</span>
           </legend>
           <div className="mt-1.5 flex flex-wrap gap-2">
-            {available.map((v) => {
+            {[...available, ...legacy].map((v) => {
               const on = picked.includes(v);
+              const old = legacy.includes(v);
               return (
                 <label
                   key={v}
-                  className={`cursor-pointer rounded-full border px-3 py-1.5 text-sm ${on ? "border-ink bg-ink text-white" : "border-line"} ${!on && picked.length >= MAX_PICKS ? "cursor-not-allowed opacity-40" : ""}`}
+                  title={old ? "Option from the old list. Untick to remove (it can’t be picked again)." : undefined}
+                  className={`${old ? "border-dashed " : ""}cursor-pointer rounded-full border px-3 py-1.5 text-sm ${on ? "border-ink bg-ink text-white" : "border-line"}`}
                 >
                   <input
                     type="checkbox"
                     className="sr-only"
                     checked={on}
-                    disabled={!on && picked.length >= MAX_PICKS}
                     onChange={(e) => setInterests(e.target.checked ? [...picked, v] : picked.filter((x) => x !== v))}
                   />
                   {v}
+                  {old && " (old)"}
                 </label>
               );
             })}
           </div>
+          {groupsFor(mode).map((g) => (
+            <label key={g} className="mt-3 block text-sm font-semibold">
+              Other ({g === "b" ? "Business" : "Pleasure"}) <span className="font-normal text-muted">(typed by the person)</span>
+              <input
+                value={g === "b" ? otherBusiness : otherPleasure}
+                maxLength={MAX_OTHER_LENGTH}
+                onChange={(e) => (g === "b" ? setOtherBusiness : setOtherPleasure)(e.target.value)}
+                className="mt-1.5 h-11 w-full rounded-xl border border-line px-3 font-normal"
+              />
+            </label>
+          ))}
         </fieldset>
 
         <label className="block text-sm font-semibold">
-          Area
-          <select value={area} onChange={(e) => setArea(e.target.value)} className="mt-1.5 h-11 w-full rounded-xl border border-line bg-white px-3 font-normal">
-            {!AREAS.includes(area) && <option value="">Choose an area</option>}
-            {AREAS.map((a) => (
-              <option key={a}>{a}</option>
+          Nationality
+          <select value={nationality} onChange={(e) => setNationality(e.target.value)} className="mt-1.5 h-11 w-full rounded-xl border border-line bg-white px-3 font-normal">
+            <option value="">Not given</option>
+            {COUNTRY_OPTIONS.map((c) => (
+              <option key={c.code} value={c.code}>
+                {c.name}
+              </option>
             ))}
           </select>
         </label>
+
+        <label className="block text-sm font-semibold">
+          Based <span className="font-normal text-muted">(“Where are you mostly based?”)</span>
+          <input
+            value={based}
+            maxLength={MAX_BASED_LENGTH}
+            onChange={(e) => setBased(e.target.value)}
+            className="mt-1.5 h-11 w-full rounded-xl border border-line px-3 font-normal"
+          />
+        </label>
+
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block text-sm font-semibold">
+            Sex
+            <select value={sex} onChange={(e) => setSex(e.target.value)} className="mt-1.5 h-11 w-full rounded-xl border border-line bg-white px-3 font-normal">
+              <option value="">Not given</option>
+              {SEXES.map((v) => (
+                <option key={v}>{v}</option>
+              ))}
+            </select>
+          </label>
+          <label className="block text-sm font-semibold">
+            Age range
+            <select value={ageRange} onChange={(e) => setAgeRange(e.target.value)} className="mt-1.5 h-11 w-full rounded-xl border border-line bg-white px-3 font-normal">
+              <option value="">Not given</option>
+              {AGE_RANGES.map((v) => (
+                <option key={v}>{v}</option>
+              ))}
+            </select>
+          </label>
+        </div>
 
         <p role="alert" className="min-h-5 text-sm text-[#a8233f]">
           {error}

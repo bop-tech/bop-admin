@@ -116,7 +116,7 @@ export default function EmailComposer({ counts, myEmail, sendingOpen }: Props) {
           />
           <span className="mt-1 block text-xs font-normal text-muted">
             Plain text. A blank line starts a new paragraph, and links become clickable. <code className="rounded bg-paper px-1">{"{{firstName}}"}</code> becomes each
-            person’s first name. The signature (“Let’s get BoP’d. / The BoP team”), unsubscribe link and company details are added automatically.
+            person’s name. The signature (“Let’s get BoP’d. / The BoP team”), unsubscribe link and company details are added automatically.
           </span>
         </label>
 

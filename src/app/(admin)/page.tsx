@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { requireUser } from "@/lib/dal";
 import { listSignups } from "@/lib/signups";
-import { computeStats } from "@/lib/stats";
+import { computeStats, type Stats } from "@/lib/stats";
 import DailyColumns from "@/components/charts/DailyColumns";
 import BarList from "@/components/charts/BarList";
 import Skeleton from "@/components/Skeleton";
@@ -51,14 +51,20 @@ async function DashboardData() {
         <Card title="What people are here for">
           <BarList total={stats.total} items={stats.modes.map((m) => ({ ...m, color: MODE_COLOR[m.key] }))} />
         </Card>
-        <Card title="Where they’ll meet">
-          <BarList total={stats.total} items={stats.areas.map((a) => ({ ...a, color: "var(--ink)" }))} />
+        <Card title="Sex" subtitle={profileNote(stats)}>
+          {stats.withProfile ? <BarList total={stats.withProfile} items={stats.sexes.map((a) => ({ ...a, color: "var(--ink)" }))} /> : <Empty />}
+        </Card>
+        <Card title="Age range" subtitle={profileNote(stats)}>
+          {stats.withProfile ? <BarList total={stats.withProfile} items={stats.ages.map((a) => ({ ...a, color: "var(--ink)" }))} /> : <Empty />}
+        </Card>
+        <Card title="Nationality" subtitle={`Top 10. ${profileNote(stats)}`}>
+          {stats.withProfile ? <BarList total={stats.withProfile} items={stats.nationalities.map((a) => ({ ...a, color: "var(--ink)" }))} /> : <Empty />}
         </Card>
       </div>
 
       <Card
         title="Interests"
-        subtitle="Each person picks up to 5, so these add up to more than the number of sign-ups."
+        subtitle="People can pick as many as they like, so these add up to more than the number of sign-ups."
         legend={
           <div className="flex gap-4 text-xs text-muted">
             <Key color="var(--business)" label="Business interest" />
@@ -73,6 +79,12 @@ async function DashboardData() {
       </Card>
     </div>
   );
+}
+
+/** Sex, age and nationality were added to the form on 6 Dec 2026. */
+function profileNote(stats: Stats) {
+  const missing = stats.total - stats.withProfile;
+  return missing ? `Out of ${stats.withProfile} sign-ups that answered; ${missing} signed up before this was asked.` : "";
 }
 
 function Tile({ label, value }: { label: string; value: number }) {

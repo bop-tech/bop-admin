@@ -1,3 +1,4 @@
+import { countryName } from "@/lib/presignup-options";
 import { getCurrentUser } from "@/lib/dal";
 import { listSignups } from "@/lib/signups";
 import { TIME_ZONE } from "@/lib/stats";
@@ -10,7 +11,7 @@ export async function GET() {
   const rows = await listSignups();
   const fmt = new Intl.DateTimeFormat("sv-SE", { timeZone: TIME_ZONE, dateStyle: "short", timeStyle: "short" });
   const header = [
-    "Signed up (Seoul)", "First name", "Email", "Mode", "Interests", "Area", "City", "Source", "Language",
+    "Signed up (Seoul)", "Name", "Email", "Mode", "Interests", "Other (Business)", "Other (Pleasure)", "Nationality", "Based", "Sex", "Age range", "Area (old form)", "City", "Source", "Language",
     "News emails (consent)", "News consent at (Seoul)", "Privacy consent at (Seoul)", "Privacy policy version", "Unsubscribed at (Seoul)", "Last updated (Seoul)",
   ];
   const lines = rows.map((r) =>
@@ -20,6 +21,12 @@ export async function GET() {
       r.email,
       r.mode,
       r.interests.join("; "),
+      r.otherBusiness,
+      r.otherPleasure,
+      r.nationality ? countryName(r.nationality) : "",
+      r.based,
+      r.sex,
+      r.ageRange,
       r.area,
       r.city,
       r.source,

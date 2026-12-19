@@ -1,4 +1,4 @@
-import { AREAS, INTERESTS, MODES } from "@/lib/presignup-options";
+import { AGE_RANGES, INTERESTS, MODES, SEXES, countryName } from "@/lib/presignup-options";
 
 /** Dashboard numbers, computed from the list of sign-ups. Days are counted in Seoul time. */
 
@@ -11,7 +11,7 @@ export function seoulDay(date: Date) {
 
 export type Count = { key: string; label: string; count: number };
 
-type Row = { mode: string; interests: string[]; area: string; createdAt: string | null };
+type Row = { mode: string; interests: string[]; nationality: string; sex: string; ageRange: string; createdAt: string | null };
 
 export function computeStats(rows: Row[], now = new Date(), days = 30) {
   const today = seoulDay(now);
@@ -28,7 +28,10 @@ export function computeStats(rows: Row[], now = new Date(), days = 30) {
   let weekCount = 0;
   const byMode = new Map<string, number>();
   const byInterest = new Map<string, number>();
-  const byArea = new Map<string, number>();
+  const bySex = new Map<string, number>();
+  const byAge = new Map<string, number>();
+  const byNationality = new Map<string, number>();
+  const add = (m: Map<string, number>, k: string) => k && m.set(k, (m.get(k) ?? 0) + 1);
 
   for (const r of rows) {
     if (r.createdAt) {
@@ -40,7 +43,9 @@ export function computeStats(rows: Row[], now = new Date(), days = 30) {
     }
     byMode.set(r.mode, (byMode.get(r.mode) ?? 0) + 1);
     for (const v of r.interests) byInterest.set(v, (byInterest.get(v) ?? 0) + 1);
-    if (r.area) byArea.set(r.area, (byArea.get(r.area) ?? 0) + 1);
+    add(bySex, r.sex);
+    add(byAge, r.ageRange);
+    add(byNationality, r.nationality);
   }
 
   // Modes keep a fixed order (colour follows the mode, never its rank).
@@ -49,9 +54,17 @@ export function computeStats(rows: Row[], now = new Date(), days = 30) {
   const interests: (Count & { group: "b" | "p" })[] = [...INTERESTS.b, ...INTERESTS.p]
     .map((v) => ({ key: v, label: v, count: byInterest.get(v) ?? 0, group: INTERESTS.b.includes(v) ? ("b" as const) : ("p" as const) }))
     .sort(sortDesc);
-  const areas: Count[] = AREAS.map((v) => ({ key: v, label: v, count: byArea.get(v) ?? 0 })).sort(sortDesc);
+  // Sex and age keep their natural order; nationalities are ranked (top 10).
+  const sexes: Count[] = SEXES.map((v) => ({ key: v, label: v, count: bySex.get(v) ?? 0 }));
+  const ages: Count[] = AGE_RANGES.map((v) => ({ key: v, label: v, count: byAge.get(v) ?? 0 }));
+  const nationalities: Count[] = [...byNationality]
+    .map(([k, count]) => ({ key: k, label: countryName(k), count }))
+    .sort(sortDesc)
+    .slice(0, 10);
+  // These were added on 6 Dec 2026; earlier sign-ups don't have them.
+  const withProfile = rows.filter((r) => r.sex).length;
 
-  return { total: rows.length, today: todayCount, last7: weekCount, daily, modes, interests, areas };
+  return { total: rows.length, today: todayCount, last7: weekCount, daily, modes, interests, sexes, ages, nationalities, withProfile };
 }
 
 export type Stats = ReturnType<typeof computeStats>;
