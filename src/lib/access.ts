@@ -2,8 +2,8 @@
 
 export const ALLOWED_DOMAIN = "bop.global";
 
-/** Firestore collection holding editor roles; document ID = lowercase email. */
-export const ADMIN_USERS = "adminUsers";
+/** Table of people who may change data (lowercase emails). */
+export const ADMIN_EDITORS = "admin_editors";
 
 export type Role = "viewer" | "editor";
 

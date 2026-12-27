@@ -1,12 +1,11 @@
 import "server-only";
 
-import type { Timestamp } from "firebase-admin/firestore";
-import { firestore } from "@/lib/firebase-admin";
 import { requireUser } from "@/lib/dal";
+import { database } from "@/lib/supabase-database-for-server-only";
 import { listSignups, type Signup } from "@/lib/signups";
 import type { CampaignType } from "@/lib/email-template";
 
-export const CAMPAIGNS = "emailCampaigns";
+export const CAMPAIGNS = "email_campaigns";
 
 /**
  * Emails to the waitlist may only go out once the privacy policy that names Resend is in effect
@@ -18,7 +17,7 @@ export function sendingIsOpen(now = new Date()) {
   return now.getTime() >= SENDING_STARTS.getTime();
 }
 
-/** Who may receive each kind of email. Firestore is the source of truth for consent and unsubscribes. */
+/** Who may receive each kind of email. The database is the source of truth for consent and unsubscribes. */
 export function isRecipient(r: Signup, type: CampaignType) {
   if (r.unsubscribedAt || !r.email) return false;
   return type === "news" ? r.marketingConsent === true : r.launchEmailAllowed;
@@ -47,26 +46,25 @@ export type Campaign = {
   finishedAt: string | null;
 };
 
-const iso = (t: unknown) => (t && typeof (t as Timestamp).toDate === "function" ? (t as Timestamp).toDate().toISOString() : null);
-
+/** The 200 most recent campaigns, newest first. */
 export async function listCampaigns(): Promise<Campaign[]> {
   await requireUser();
-  const snap = await firestore().collection(CAMPAIGNS).get();
-  return snap.docs
-    .map((d) => {
-      const x = d.data();
-      return {
-        id: d.id,
-        type: x.type,
-        subject: x.subject ?? "",
-        status: x.status,
-        recipientCount: x.recipientCount ?? 0,
-        sentCount: x.sentCount ?? 0,
-        failedCount: x.failedCount ?? 0,
-        createdBy: x.createdBy ?? "",
-        createdAt: iso(x.createdAt),
-        finishedAt: iso(x.finishedAt),
-      } satisfies Campaign;
-    })
-    .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
+  const { data, error } = await database()
+    .from(CAMPAIGNS)
+    .select("id, type, subject, status, recipient_count, sent_count, failed_count, created_by, created_at, finished_at")
+    .order("created_at", { ascending: false })
+    .limit(200);
+  if (error) throw new Error("Couldn't read the sent emails.", { cause: error });
+  return data.map((d) => ({
+    id: d.id,
+    type: d.type,
+    subject: d.subject,
+    status: d.status,
+    recipientCount: d.recipient_count,
+    sentCount: d.sent_count,
+    failedCount: d.failed_count,
+    createdBy: d.created_by,
+    createdAt: d.created_at,
+    finishedAt: d.finished_at,
+  }));
 }

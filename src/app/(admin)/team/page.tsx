@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import Skeleton from "@/components/Skeleton";
-import type { Timestamp } from "firebase-admin/firestore";
 import { requireUser } from "@/lib/dal";
-import { firestore } from "@/lib/firebase-admin";
-import { ADMIN_USERS } from "@/lib/access";
+import { database } from "@/lib/supabase-database-for-server-only";
+import { ADMIN_EDITORS } from "@/lib/access";
 import TeamManager from "./TeamManager";
 
 export const metadata: Metadata = { title: "Team" };
@@ -28,14 +27,9 @@ export default function TeamPage() {
 
 async function TeamData() {
   const user = await requireUser();
-  const snap = await firestore().collection(ADMIN_USERS).where("role", "==", "editor").get();
-  const editors = snap.docs
-    .map((d) => ({
-      email: d.id,
-      addedBy: (d.get("addedBy") as string | undefined) ?? "",
-      addedAt: (d.get("addedAt") as Timestamp | undefined)?.toDate().toISOString() ?? null,
-    }))
-    .sort((a, b) => a.email.localeCompare(b.email));
+  const { data, error } = await database().from(ADMIN_EDITORS).select("email, added_by, added_at").order("email");
+  if (error) throw new Error("Couldn't read the editor list.", { cause: error });
+  const editors = data.map((d) => ({ email: d.email, addedBy: d.added_by, addedAt: d.added_at }));
 
   return <TeamManager editors={editors} me={user.email} canEdit={user.role === "editor"} />;
 }

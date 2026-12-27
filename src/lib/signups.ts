@@ -1,8 +1,7 @@
 import "server-only";
 
-import type { Timestamp } from "firebase-admin/firestore";
-import { firestore } from "@/lib/firebase-admin";
 import { requireUser } from "@/lib/dal";
+import { database } from "@/lib/supabase-database-for-server-only";
 
 export const PRESIGNUPS = "presignups";
 
@@ -39,42 +38,84 @@ export type Signup = {
   updatedAt: string | null;
 };
 
-const iso = (t: unknown) => (t && typeof (t as Timestamp).toDate === "function" ? (t as Timestamp).toDate().toISOString() : null);
-const str = (v: unknown) => (typeof v === "string" ? v : "");
+/** A row of the presignups table (only the columns the console shows). */
+type PresignupRow = {
+  id: string;
+  email: string;
+  first_name: string;
+  mode: string;
+  interests: string[];
+  interest_other_business: string;
+  interest_other_pleasure: string;
+  area: string;
+  nationality: string;
+  based: string;
+  sex: string;
+  age_range: string;
+  city: string;
+  source: string;
+  locale: string;
+  marketing_consent_agreed: boolean | null;
+  marketing_consent_at: string | null;
+  privacy_consent_agreed: boolean;
+  privacy_consent_at: string | null;
+  privacy_policy_version: string;
+  old_launch_emails_consent: boolean;
+  unsubscribed_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+const COLUMNS =
+  "id, email, first_name, mode, interests, interest_other_business, interest_other_pleasure, area, nationality, based, sex, age_range, city, source, locale, marketing_consent_agreed, marketing_consent_at, privacy_consent_agreed, privacy_consent_at, privacy_policy_version, old_launch_emails_consent, unsubscribed_at, created_at, updated_at";
+
+/** One form for all times, so they also sort correctly as text. */
+const iso = (time: string | null) => (time ? new Date(time).toISOString() : null);
+
+/**
+ * Every row. Supabase returns at most 1,000 rows per request, so this asks again, starting after
+ * the last ID received, until nothing is left. Without it, emails would skip people past 1,000.
+ */
+async function readAllPresignups(): Promise<PresignupRow[]> {
+  const all: PresignupRow[] = [];
+  for (let lastId = ""; ; ) {
+    const { data, error } = await database().from(PRESIGNUPS).select(COLUMNS).gt("id", lastId).order("id").limit(1000);
+    if (error) throw new Error("Couldn't read the sign-ups.", { cause: error });
+    if (data.length === 0) return all;
+    all.push(...(data as PresignupRow[]));
+    lastId = data[data.length - 1].id;
+  }
+}
 
 /** All pre-sign-ups, newest first. Requires a signed-in staff member. */
 export async function listSignups(): Promise<Signup[]> {
   await requireUser();
-  const snap = await firestore().collection(PRESIGNUPS).get();
-  const rows = snap.docs.map((doc): Signup => {
-    const d = doc.data();
-    return {
-      id: doc.id,
-      email: str(d.email),
-      firstName: str(d.firstName),
-      mode: str(d.mode),
-      interests: Array.isArray(d.interests) ? d.interests.filter((v): v is string => typeof v === "string") : [],
-      // interestOther (one box for both groups) existed on 1–2 Dec 2026 only; shown under the person's mode.
-      otherBusiness: str(d.interestOtherBusiness) || (d.mode === "business" ? str(d.interestOther) : ""),
-      otherPleasure: str(d.interestOtherPleasure) || (d.mode !== "business" ? str(d.interestOther) : ""),
-      area: str(d.area),
-      nationality: str(d.nationality),
-      based: str(d.based),
-      sex: str(d.sex),
-      ageRange: str(d.ageRange),
-      city: str(d.city),
-      source: str(d.source),
-      locale: str(d.locale) || "en",
-      marketingConsent: typeof d.marketingConsent?.agreed === "boolean" ? d.marketingConsent.agreed : null,
-      marketingConsentAt: iso(d.marketingConsent?.at),
-      privacyConsentAt: iso(d.privacyConsent?.at),
-      privacyPolicyVersion: str(d.privacyConsent?.policyVersion),
-      launchEmailAllowed: d.privacyConsent?.agreed === true || d.launchEmailsConsent === true,
-      unsubscribedAt: iso(d.unsubscribedAt),
-      createdAt: iso(d.createdAt),
-      updatedAt: iso(d.updatedAt),
-    };
-  });
-  // Sorted here rather than in the query, so no Firestore index is needed.
+  const rows = (await readAllPresignups()).map(
+    (d): Signup => ({
+      id: d.id,
+      email: d.email,
+      firstName: d.first_name,
+      mode: d.mode,
+      interests: d.interests,
+      otherBusiness: d.interest_other_business,
+      otherPleasure: d.interest_other_pleasure,
+      area: d.area,
+      nationality: d.nationality,
+      based: d.based,
+      sex: d.sex,
+      ageRange: d.age_range,
+      city: d.city,
+      source: d.source,
+      locale: d.locale || "en",
+      marketingConsent: d.marketing_consent_agreed,
+      marketingConsentAt: iso(d.marketing_consent_at),
+      privacyConsentAt: iso(d.privacy_consent_at),
+      privacyPolicyVersion: d.privacy_policy_version,
+      launchEmailAllowed: d.privacy_consent_agreed || d.old_launch_emails_consent,
+      unsubscribedAt: iso(d.unsubscribed_at),
+      createdAt: iso(d.created_at),
+      updatedAt: iso(d.updated_at),
+    }),
+  );
   return rows.sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
 }

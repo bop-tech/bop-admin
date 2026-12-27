@@ -4,9 +4,10 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { getAuth } from "firebase-admin/auth";
-import { adminApp, firestore } from "@/lib/firebase-admin";
-import { ADMIN_USERS, isCompanyEmail, normalizeEmail, type Role } from "@/lib/access";
+import type { User } from "@supabase/supabase-js";
+import { ADMIN_EDITORS, isCompanyEmail, normalizeEmail, type Role } from "@/lib/access";
+import { database } from "@/lib/supabase-database-for-server-only";
+import { staffSignInClient } from "@/lib/supabase-staff-sign-in";
 
 /**
  * Data Access Layer: the single place that decides who the visitor is.
@@ -14,35 +15,66 @@ import { ADMIN_USERS, isCompanyEmail, normalizeEmail, type Role } from "@/lib/ac
  * before touching data, so an auth check can't be forgotten on one screen.
  */
 
-export const SESSION_COOKIE = "__session";
-export const SESSION_DAYS = 5;
+/** Staff sign in again after this many days, however active they are. */
+const SESSION_DAYS = 5;
 
 export type AdminUser = { uid: string; email: string; name: string; picture?: string; role: Role };
 
+/** Supabase client for the current visitor's session, in pages, server actions and route handlers. */
+export async function currentVisitorSignIn() {
+  const cookieStore = await cookies();
+  return staffSignInClient({
+    getAll: () => cookieStore.getAll(),
+    setAll: (cookiesToSet) => {
+      try {
+        cookiesToSet.forEach(({ name, value, options }) => cookieStore.set(name, value, options));
+      } catch {
+        // Pages can't save cookies while rendering; src/proxy.ts already saved the renewed ones.
+      }
+    },
+  });
+}
+
+/**
+ * The verified @bop.global Google account behind this user, or null.
+ * BoP app users live in the same Supabase project, so being signed in is not enough. This reads
+ * what Google confirmed, not the profile fields, which users can edit themselves.
+ */
+export function companyGoogleAccount(user: User) {
+  const google = user.identities?.find((i) => i.provider === "google" && i.identity_data?.email_verified === true && isCompanyEmail(i.identity_data.email));
+  if (!google?.identity_data) return null;
+  const { email, full_name, avatar_url } = google.identity_data;
+  const normalized = normalizeEmail(email);
+  return {
+    email: normalized,
+    name: typeof full_name === "string" && full_name ? full_name : normalized.split("@")[0],
+    picture: typeof avatar_url === "string" ? avatar_url : undefined,
+  };
+}
+
 /** The signed-in staff member, or null. Memoised per request. */
 export const getCurrentUser = cache(async (): Promise<AdminUser | null> => {
-  const cookie = (await cookies()).get(SESSION_COOKIE)?.value;
-  if (!cookie) return null;
+  const hasSession = (await cookies()).getAll().some((c) => c.name.startsWith("sb-"));
+  if (!hasSession) return null;
   // Verify only for a real request, never in a background prefetch: verification checks
-  // the token against the current time and Firebase's revocation list.
+  // the session against the current time and Supabase's user list.
   await connection();
-  try {
-    // checkRevoked: a disabled/removed Google account loses access immediately.
-    const decoded = await getAuth(adminApp()).verifySessionCookie(cookie, true);
-    if (!decoded.email_verified || !isCompanyEmail(decoded.email)) return null;
-    const email = normalizeEmail(decoded.email);
-    const roleDoc = await firestore().collection(ADMIN_USERS).doc(email).get();
-    const role: Role = roleDoc.exists && roleDoc.get("role") === "editor" ? "editor" : "viewer";
-    return {
-      uid: decoded.uid,
-      email,
-      name: (decoded.name as string | undefined) ?? email.split("@")[0],
-      picture: decoded.picture,
-      role,
-    };
-  } catch {
-    return null; // expired, revoked or tampered cookie
-  }
+  const supabase = await currentVisitorSignIn();
+
+  // When and how this session was started. "oauth" = Google; a password or phone session is refused.
+  const { data: session } = await supabase.auth.getClaims();
+  const googleSignIn = session?.claims.amr?.find((m) => typeof m === "object" && m.method === "oauth");
+  if (!googleSignIn || typeof googleSignIn !== "object") return null;
+  if (Date.now() / 1000 - googleSignIn.timestamp > SESSION_DAYS * 24 * 60 * 60) return null;
+
+  // Asks Supabase itself, so a removed or banned user loses access immediately.
+  const { data } = await supabase.auth.getUser();
+  const account = data.user && companyGoogleAccount(data.user);
+  if (!data.user || !account) return null;
+
+  const { data: editor, error } = await database().from(ADMIN_EDITORS).select("email").eq("email", account.email).maybeSingle();
+  if (error) console.error("[admin] couldn't read the editor list; treating as viewer", error);
+  return { uid: data.user.id, ...account, role: editor ? "editor" : "viewer" };
 });
 
 /** For pages: send anyone not signed in to /login. */

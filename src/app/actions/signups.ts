@@ -1,8 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { FieldValue } from "firebase-admin/firestore";
-import { firestore } from "@/lib/firebase-admin";
+import { database } from "@/lib/supabase-database-for-server-only";
 import { requireEditor } from "@/lib/dal";
 import { PRESIGNUPS } from "@/lib/signups";
 import { COUNTRIES } from "@/lib/countries";
@@ -10,7 +9,7 @@ import { AGE_RANGES, INTERESTS, LEGACY_INTERESTS, MAX_BASED_LENGTH, MAX_NAME_LEN
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
-/** Document IDs are SHA-256 hashes of the email (see bop-web's presignup action). */
+/** IDs are SHA-256 hashes of the email (see bop-web's presignup action). */
 const ID_RE = /^[a-f0-9]{64}$/;
 
 type EditInput = {
@@ -63,10 +62,25 @@ export async function updateSignup(id: unknown, raw: unknown): Promise<ActionRes
     if (typeof id !== "string" || !ID_RE.test(id)) return { ok: false, error: "Unknown sign-up." };
     const input = validate(raw);
     if (typeof input === "string") return { ok: false, error: input };
-    await firestore()
-      .collection(PRESIGNUPS)
-      .doc(id)
-      .update({ ...input, interestOther: FieldValue.delete(), updatedAt: FieldValue.serverTimestamp(), lastEditedBy: user.email });
+    const { data, error } = await database()
+      .from(PRESIGNUPS)
+      .update({
+        first_name: input.firstName,
+        mode: input.mode,
+        interests: input.interests,
+        interest_other_business: input.interestOtherBusiness,
+        interest_other_pleasure: input.interestOtherPleasure,
+        nationality: input.nationality,
+        based: input.based,
+        sex: input.sex,
+        age_range: input.ageRange,
+        updated_at: new Date().toISOString(),
+        last_edited_by: user.email,
+      })
+      .eq("id", id)
+      .select("id");
+    if (error) throw error;
+    if (data.length === 0) return { ok: false, error: "This sign-up no longer exists." };
     revalidatePath("/", "layout");
     return { ok: true };
   } catch (err) {
@@ -79,7 +93,8 @@ export async function deleteSignup(id: unknown): Promise<ActionResult> {
   try {
     const user = await requireEditor();
     if (typeof id !== "string" || !ID_RE.test(id)) return { ok: false, error: "Unknown sign-up." };
-    await firestore().collection(PRESIGNUPS).doc(id).delete();
+    const { error } = await database().from(PRESIGNUPS).delete().eq("id", id);
+    if (error) throw error;
     console.info(`[admin] ${user.email} deleted presignup ${id}`);
     revalidatePath("/", "layout");
     return { ok: true };

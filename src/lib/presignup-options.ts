@@ -1,6 +1,6 @@
 /**
  * The pre-sign-up form's options. Mirrors bop-web/src/lib/presignup.ts — keep the two in
- * sync if the form's choices change (they are the values stored in Firestore).
+ * sync if the form's choices change (they are the values stored in the database).
  */
 
 import { COUNTRIES } from "@/lib/countries";

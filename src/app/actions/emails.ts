@@ -2,8 +2,7 @@
 
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
-import { FieldValue } from "firebase-admin/firestore";
-import { firestore } from "@/lib/firebase-admin";
+import { database } from "@/lib/supabase-database-for-server-only";
 import { requireEditor } from "@/lib/dal";
 import { CAMPAIGNS, inQuietHours, recipientsFor, sendingIsOpen } from "@/lib/campaigns";
 import { BODY_MAX, HEADLINE_MAX, SUBJECT_MAX, finalSubject, renderEmail, validImageUrl, type CampaignType, type Draft } from "@/lib/email-template";
@@ -56,6 +55,11 @@ export async function sendTestEmail(raw: unknown): Promise<SendResult> {
   }
 }
 
+async function updateCampaign(id: string, changes: Record<string, unknown>) {
+  const { error } = await database().from(CAMPAIGNS).update(changes).eq("id", id);
+  if (error) throw error;
+}
+
 /**
  * Send the draft to everyone eligible for its type. `confirmCount` must equal the recipient count
  * the editor saw and typed, so a send can't go to a different-sized list than they approved.
@@ -75,21 +79,19 @@ export async function sendCampaign(raw: unknown, confirmCount: unknown): Promise
     if (confirmCount !== recipients.length)
       return { ok: false, error: `The list changed: it now has ${recipients.length} recipients. Check the number and confirm again.` };
 
-    const db = firestore();
-    const campaign = db.collection(CAMPAIGNS).doc();
-    await campaign.set({
+    const campaignId = randomUUID();
+    const { error: insertError } = await database().from(CAMPAIGNS).insert({
+      id: campaignId,
       type: draft.type,
       subject: finalSubject(draft.type, draft.subject),
       headline: draft.headline,
       body: draft.body,
-      imageUrl: draft.imageUrl,
+      image_url: draft.imageUrl,
       status: "sending",
-      recipientCount: recipients.length,
-      sentCount: 0,
-      failedCount: 0,
-      createdBy: user.email,
-      createdAt: FieldValue.serverTimestamp(),
+      recipient_count: recipients.length,
+      created_by: user.email,
     });
+    if (insertError) throw insertError;
 
     let sent = 0;
     let failed = 0;
@@ -106,20 +108,20 @@ export async function sendCampaign(raw: unknown, confirmCount: unknown): Promise
           },
         };
       });
-      const result = await sendBatch(batch, `${campaign.id}-${i / BATCH_SIZE}`).catch((err: Error) => ({ ok: false as const, error: err.message }));
+      const result = await sendBatch(batch, `${campaignId}-${i / BATCH_SIZE}`).catch((err: Error) => ({ ok: false as const, error: err.message }));
       if (result.ok) sent += batch.length;
       else {
         failed += batch.length;
         if (errors.length < 5) errors.push(result.error);
       }
-      await campaign.update({ sentCount: sent, failedCount: failed });
+      await updateCampaign(campaignId, { sent_count: sent, failed_count: failed });
       if (i + BATCH_SIZE < recipients.length) await new Promise((r) => setTimeout(r, PAUSE_MS));
     }
 
-    await campaign.update({
+    await updateCampaign(campaignId, {
       status: failed === 0 ? "sent" : sent === 0 ? "failed" : "partial",
       errors,
-      finishedAt: FieldValue.serverTimestamp(),
+      finished_at: new Date().toISOString(),
     });
     revalidatePath("/emails");
     return failed === 0 ? { ok: true, sent, failed } : { ok: false, error: `Sent ${sent}, failed ${failed}. ${errors[0] ?? ""}` };

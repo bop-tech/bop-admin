@@ -1,10 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { FieldValue } from "firebase-admin/firestore";
-import { firestore } from "@/lib/firebase-admin";
+import { database } from "@/lib/supabase-database-for-server-only";
 import { requireEditor } from "@/lib/dal";
-import { ADMIN_USERS, isCompanyEmail, normalizeEmail } from "@/lib/access";
+import { ADMIN_EDITORS, isCompanyEmail, normalizeEmail } from "@/lib/access";
 import type { ActionResult } from "@/app/actions/signups";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+$/;
@@ -20,10 +19,8 @@ export async function addEditor(rawEmail: unknown): Promise<ActionResult> {
     if (typeof rawEmail !== "string") return { ok: false, error: "Enter an email address." };
     const email = normalizeEmail(rawEmail);
     if (!EMAIL_RE.test(email) || !isCompanyEmail(email)) return { ok: false, error: "Editors must have an @bop.global email." };
-    await firestore()
-      .collection(ADMIN_USERS)
-      .doc(email)
-      .set({ role: "editor", addedBy: user.email, addedAt: FieldValue.serverTimestamp() });
+    const { error } = await database().from(ADMIN_EDITORS).upsert({ email, added_by: user.email, added_at: new Date().toISOString() });
+    if (error) throw error;
     revalidatePath("/team");
     return { ok: true };
   } catch (err) {
@@ -37,16 +34,13 @@ export async function removeEditor(rawEmail: unknown): Promise<ActionResult> {
     if (typeof rawEmail !== "string") return { ok: false, error: "Unknown editor." };
     const email = normalizeEmail(rawEmail);
     if (email === user.email) return { ok: false, error: "You can’t remove yourself. Ask another editor to do it." };
-    const db = firestore();
-    await db.runTransaction(async (tx) => {
-      const editors = await tx.get(db.collection(ADMIN_USERS).where("role", "==", "editor"));
-      if (editors.size <= 1) throw new Error("keep-one");
-      tx.delete(db.collection(ADMIN_USERS).doc(email));
-    });
+    // Counting and removing happen together in the database, so two people can't remove each other at once.
+    const { data: removed, error } = await database().rpc("remove_admin_editor_unless_last", { editor_email: email });
+    if (error) throw error;
+    if (!removed) return { ok: false, error: "There must always be at least one editor." };
     revalidatePath("/team");
     return { ok: true };
   } catch (err) {
-    if (err instanceof Error && err.message === "keep-one") return { ok: false, error: "There must always be at least one editor." };
     return failure(err, "Couldn’t remove the editor. Please try again.");
   }
 }
